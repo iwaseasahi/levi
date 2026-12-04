@@ -88,7 +88,15 @@ archive.
 
 Before enabling timers, confirm `/etc/levi/backup.env` points to the intended Compose file, production environment file, backup root, and public certificate. `production-backup.sh` uses a single-writer lock, validates the custom-format dump, records an anonymous reconciliation signature, encrypts atomically, writes a SHA-256 sidecar, prunes retention, and fails if backup filesystem use reaches 80%.
 
-The health timer fails when no weekly archive is newer than eight days, storage reaches the limit, or no isolated restore proof is newer than 90 days. The eight-day detection threshold allows timer jitter and operational response without changing the seven-day scheduled objective. Issue #87 connects these systemd failures to the operational alert path.
+The health timer fails when no weekly archive is newer than eight days, storage
+reaches the limit, or no successful isolated restore proof exists. The eight-day
+detection threshold allows timer jitter and operational response without changing
+the seven-day scheduled objective. Issue #87 connects these systemd failures to
+the operational alert path.
+
+Continuous monitoring accepts an existing restore proof of any age. Use the
+[release checklist](initial-release-cutover.md) for the separate restore
+verification schedule and release criteria.
 
 ```bash
 sudo systemctl list-timers 'levi-backup-*'
