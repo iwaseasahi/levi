@@ -88,3 +88,15 @@ additional Node engine restriction and remains compatible with Node 24.22.1.
 Although the advisory summary says Moderate, the production OSV report scores
 the affected version at 8.7; the existing stricter audit gate is retained.
 The override removes that finding rather than accepting or suppressing it.
+
+Issue #603 exact-pins the existing transitive `cross-spawn` dependency to 7.1.0
+(MIT), the first fixed release in its current major for
+[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+Prisma 7.10.1 already brings it through `@prisma/dev` and `foreground-child`,
+including the production migration graph. The override adds no direct package.
+Official upstream repository, npm SHA-512 integrity and Node >=8 compatibility
+with pinned Node 24.22.1 were reviewed; queried metadata advertised no provenance
+attestation. The affected batch-file argument handling is Windows-specific;
+Levi's macOS/Linux path remains unchanged in the reviewed parser. That reduced
+reachability is not an exception: the production OSV critical score of 9.2 and
+existing audit/license gates are retained, and the vulnerable version is removed.

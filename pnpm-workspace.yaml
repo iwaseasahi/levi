@@ -10,6 +10,7 @@ allowBuilds:
 engineStrict: true
 injectWorkspacePackages: true
 overrides:
+  cross-spawn: 7.1.0
   deepmerge-ts: 8.0.1
   effect: 3.22.1
   mysql2: 3.22.0
