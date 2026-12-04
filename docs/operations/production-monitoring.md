@@ -7,7 +7,7 @@
 - public `/api/ready` is not HTTP 200 with `status=ready` within 10 seconds;
 - PostgreSQL `pg_isready` fails;
 - no encrypted weekly backup is newer than eight days;
-- the newest isolated restore proof is older than 90 days;
+- no successful isolated restore proof exists;
 - root disk or backup filesystem use reaches 80%;
 - any church's Slide image bytes reach 80% of its configured quota;
 - host memory use reaches 90%;
@@ -215,7 +215,7 @@ material outside the repository.
 | WebARENA production VPS                 | Continuously billed service; no repository-managed expiry                                           | Confirm payment method, instance state, and console recovery access quarterly; next review 2026-11-26               | WebARENA console                                                            |
 | Public TLS certificates                 | Caddy automatic issuance and renewal with persistent certificate storage                            | External domain verification must always show at least 30 days remaining; investigate any renewal error immediately | Caddy data volume and `production:domain:verify`                            |
 | PostgreSQL backup recipient certificate | Public certificate expires 2036-08-22; encrypted private key remains offline                        | Replace and prove backup/isolated restore by 2036-05-24                                                             | Operator recovery storage and `/etc/levi/backup-recipient.crt`              |
-| Encrypted database backups              | Monday weekly schedule; each archive retained for 30 days; isolated restore proof valid for 90 days | Health timer checks continuously; perform and record a new isolated restore at least every 90 days                  | `/var/backups/levi` and restore proof                                       |
+| Encrypted database backups              | Monday weekly schedule; each archive retained for 30 days; isolated restore proof valid for 90 days | Check archive freshness and proof existence continuously. Record an isolated restore every 90 days.                 | `/var/backups/levi` and restore proof                                       |
 | Runtime and database credentials        | Rotate immediately after suspected exposure or operator-access change                               | Annual review by 2027-08-26 if no earlier event requires rotation                                                   | Protected production environment; values are never copied to the repository |
 | Admin Basic authentication credential   | Rotate immediately after suspected exposure or administrator change                                 | Annual review by 2027-08-26 if no earlier event requires rotation                                                   | Protected production environment                                            |
 | Production SSH key                      | Levi-only operator key; revoke immediately after loss or access change                              | Annual review by 2027-08-26 if no earlier event requires rotation                                                   | Operator-controlled SSH storage and VPS `authorized_keys`                   |

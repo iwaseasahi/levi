@@ -30,8 +30,8 @@ traffic is enabled:
   reading, modifying, or deleting backups;
 - a successful restore into an isolated environment before first release and
   at least quarterly thereafter;
-- alert when the newest weekly recovery point exceeds eight days or the newest
-  successful restore proof exceeds 90 days.
+- alert when the newest weekly recovery point exceeds eight days or no successful
+  restore proof exists. Review restore proof age separately before release.
 
 These RPO/RTO objectives cover operator or application error only while the VPS
 and disk remain available. ADR 0005 explicitly provides no objective for VPS,

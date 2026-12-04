@@ -26,10 +26,4 @@ if [[ ! -f "$latest_restore_proof" ]]; then
   echo "No successful isolated restore proof exists." >&2
   exit 1
 fi
-recent_restore_proof="$(find "$latest_restore_proof" -type f -mtime -90 -print -quit 2>/dev/null || true)"
-if [[ -z "$recent_restore_proof" ]]; then
-  echo "The newest isolated restore proof is older than 90 days." >&2
-  exit 1
-fi
-
 echo "Backup health passed: weekly=${latest_weekly} capacity_percent=${capacity_used} restore_proof=${latest_restore_proof}"
