@@ -100,3 +100,12 @@ attestation. The affected batch-file argument handling is Windows-specific;
 Levi's macOS/Linux path remains unchanged in the reviewed parser. That reduced
 reachability is not an exception: the production OSV critical score of 9.2 and
 existing audit/license gates are retained, and the vulnerable version is removed.
+
+Issue #612 advances that same override to cross-spawn 7.1.2 (MIT). The
+subsequent [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)
+affects 7.1.0 and first clears in 7.1.1 (OSV CVSS 8.1). The
+[7.1.2 release](https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.2)
+also restores compatibility for Windows batch files found on PATH. Its npm
+metadata matches official tag commit `9bfd202a902078177b7e80d5eed4514ee6efc2d0`,
+with unchanged Node >=8 and runtime dependency ranges. Prisma's existing
+production and migration graph still uses the same transitive override.
