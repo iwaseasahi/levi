@@ -25,7 +25,7 @@
       "requiredBefore": "user notification or write freeze"
     },
     {
-      "id": "backup-restore",
+      "id": "production-backup",
       "status": "pending",
       "issue": 58,
       "requiredBefore": "production schema migration"
@@ -60,7 +60,6 @@
     "announce-maintenance-window",
     "freeze-approved-source",
     "capture-production-backup",
-    "prove-backup-restore",
     "apply-schema-migrations",
     "stage-application-without-traffic",
     "import-and-reconcile-bible",
@@ -72,7 +71,7 @@
   ],
   "stopConditions": [
     "approval-or-target-mismatch",
-    "backup-or-restore-proof-failed",
+    "backup-capture-or-archive-validation-failed",
     "source-fingerprint-or-display-authorization-mismatch",
     "schema-migration-failed",
     "bible-reconciliation-not-exact",
@@ -99,14 +98,14 @@
     "bible-query-failure",
     "saved-content-mutation-failure",
     "backup-age",
-    "restore-rehearsal-age"
+    "backup-capacity"
   ],
   "communications": {
     "beforeTemplate": "Leviの初回リリース作業を実施します。作業中は利用を停止し、完了連絡まで最新版Chromeでアクセスしないでください。開始・終了予定は承認済みの時間を記載します。",
     "afterTemplate": "Leviの初回リリース作業と動作確認が完了しました。最新版Chromeでログインし、問題がある場合は承認済みの連絡先へ発生時刻と画面名をお知らせください。認証情報や聖書本文は送らないでください。"
   },
   "localEvidence": [
-    "pnpm backup:rehearse",
+    "pnpm backup:config:check",
     "pnpm migration:bible:rehearse <approved-local-dump>",
     "pnpm test:e2e",
     "pnpm check",

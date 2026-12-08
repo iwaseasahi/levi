@@ -1,5 +1,5 @@
 [Unit]
-Description=Check Levi backup freshness, capacity, and restore proof
+Description=Check Levi backup freshness and capacity
 
 [Service]
 Type=oneshot

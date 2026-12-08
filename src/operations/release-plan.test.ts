@@ -13,7 +13,7 @@ describe("initial-release operations plan", () => {
       candidateStrategy: "single-cutover",
       formatVersion: 1,
       monitoringSignals: 8,
-      orderedSteps: 13,
+      orderedSteps: 12,
       pendingHumanGates: 7,
       productionExecuted: false,
       result: "prepared-with-human-gates",
@@ -22,7 +22,11 @@ describe("initial-release operations plan", () => {
       smokeChecks: 9,
       stopConditions: 8,
     });
-    expect(result.walkthrough).toHaveLength(13);
+    expect(result.walkthrough).toHaveLength(12);
+    expect(result.walkthrough.slice(3, 5).map(({ id }) => id)).toEqual([
+      "capture-production-backup",
+      "apply-schema-migrations",
+    ]);
     expect(result.walkthrough[0]).toEqual({
       id: "confirm-target-and-approvals",
       order: 1,
@@ -30,9 +34,18 @@ describe("initial-release operations plan", () => {
     });
     expect(result.walkthrough.at(-1)).toEqual({
       id: "send-completion-notice",
-      order: 13,
+      order: 12,
       state: "prepared",
     });
+  });
+
+  it("requires backup capacity monitoring without a restore-age signal", () => {
+    const outdated = plan();
+    const signals = outdated.monitoringSignals as string[];
+    signals[signals.indexOf("backup-capacity")] = "restore-rehearsal-age";
+    expect(() => validateReleasePlan(outdated)).toThrow(
+      "RELEASE_PLAN_MONITORING_INCOMPLETE",
+    );
   });
 
   it("rejects production execution and prematurely approved gates", () => {

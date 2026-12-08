@@ -1,7 +1,7 @@
 const expectedGateIds = [
   "deployment-selection",
   "release-window",
-  "backup-restore",
+  "production-backup",
   "production-secrets",
   "production-migration",
   "traffic-cutover",
@@ -13,7 +13,6 @@ const expectedSteps = [
   "announce-maintenance-window",
   "freeze-approved-source",
   "capture-production-backup",
-  "prove-backup-restore",
   "apply-schema-migrations",
   "stage-application-without-traffic",
   "import-and-reconcile-bible",
@@ -26,13 +25,24 @@ const expectedSteps = [
 
 const expectedStopConditions = [
   "approval-or-target-mismatch",
-  "backup-or-restore-proof-failed",
+  "backup-capture-or-archive-validation-failed",
   "source-fingerprint-or-display-authorization-mismatch",
   "schema-migration-failed",
   "bible-reconciliation-not-exact",
   "readiness-or-smoke-failed",
   "restricted-data-in-logs-or-artifacts",
   "unowned-critical-alert",
+] as const;
+
+const expectedMonitoringSignals = [
+  "readiness-failure",
+  "http-5xx-rate",
+  "login-failure-rate",
+  "database-connectivity",
+  "bible-query-failure",
+  "saved-content-mutation-failure",
+  "backup-age",
+  "backup-capacity",
 ] as const;
 
 export class ReleasePlanError extends Error {
@@ -128,11 +138,11 @@ export function validateReleasePlan(value: unknown) {
   );
   if (stringArray(plan.smokeChecks, "RELEASE_PLAN_SMOKE_MISSING").length < 9)
     throw new ReleasePlanError("RELEASE_PLAN_SMOKE_INCOMPLETE");
-  if (
-    stringArray(plan.monitoringSignals, "RELEASE_PLAN_MONITORING_MISSING")
-      .length < 8
-  )
-    throw new ReleasePlanError("RELEASE_PLAN_MONITORING_INCOMPLETE");
+  exactOrder(
+    stringArray(plan.monitoringSignals, "RELEASE_PLAN_MONITORING_MISSING"),
+    expectedMonitoringSignals,
+    "RELEASE_PLAN_MONITORING_INCOMPLETE",
+  );
   const communications = record(
     plan.communications,
     "RELEASE_PLAN_COMMUNICATIONS_MISSING",
@@ -168,7 +178,7 @@ export function validateReleasePlan(value: unknown) {
     orderedSteps: expectedSteps.length,
     stopConditions: expectedStopConditions.length,
     smokeChecks: (plan.smokeChecks as string[]).length,
-    monitoringSignals: (plan.monitoringSignals as string[]).length,
+    monitoringSignals: expectedMonitoringSignals.length,
     walkthrough: expectedSteps.map((id, index) => ({
       order: index + 1,
       id,

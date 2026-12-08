@@ -4,6 +4,9 @@
 
 This workflow protects against operator error and logical database corruption while the single WebARENA Indigo VPS and its disk remain available.
 
+[ADR 0022](../architecture/0022-backup-health-and-release-policy.md) defines
+the routine backup checks and the verification needed during an actual recovery.
+
 - encrypted weekly archives are created every Monday and retained for 30 days;
 - encrypted operational archives are created before deploys and imports and
   retained for 48 hours, but are not scheduled;
@@ -88,15 +91,11 @@ archive.
 
 Before enabling timers, confirm `/etc/levi/backup.env` points to the intended Compose file, production environment file, backup root, and public certificate. `production-backup.sh` uses a single-writer lock, validates the custom-format dump, records an anonymous reconciliation signature, encrypts atomically, writes a SHA-256 sidecar, prunes retention, and fails if backup filesystem use reaches 80%.
 
-The health timer fails when no weekly archive is newer than eight days, storage
-reaches the limit, or no successful isolated restore proof exists. The eight-day
-detection threshold allows timer jitter and operational response without changing
-the seven-day scheduled objective. Issue #87 connects these systemd failures to
-the operational alert path.
-
-Continuous monitoring accepts an existing restore proof of any age. Use the
-[release checklist](initial-release-cutover.md) for the separate restore
-verification schedule and release criteria.
+The health timer fails when no weekly archive is newer than eight days or
+storage reaches the configured limit. The weekly schedule targets a seven-day
+recovery point, and the eight-day threshold allows for timer jitter and
+operational response. Issue #87 connects these systemd failures to the
+operational alert path.
 
 ```bash
 sudo systemctl list-timers 'levi-backup-*'
@@ -105,7 +104,7 @@ sudo journalctl -u levi-backup-weekly.service --since '8 days ago'
 sudo /opt/levi/scripts/check-production-backups.sh
 ```
 
-## Local disposable rehearsal
+## Optional local recovery test
 
 `pnpm backup:rehearse` creates uniquely named local disposable source/restore databases, synthetic church and administrator sessions and Slide/Bible/bookmark fixtures, and an ephemeral RSA certificate. It creates operational and weekly archives, restores and reconciles them, proves both session types are invalidated, and reports elapsed RTO. It also verifies Slide expansion, deletion replay, invalid-fingerprint rejection and v1 archive compatibility. See the [Slide rollout/recovery checklist](../migration/slide-rollout-recovery.md). Temporary archives, key material, and the isolated database are removed on exit.
 
@@ -113,7 +112,7 @@ sudo /opt/levi/scripts/check-production-backups.sh
 pnpm backup:rehearse
 ```
 
-Run this before first release and at least quarterly. Success is restore evidence; a successful backup job by itself is not.
+Use this synthetic test to check changes to the recovery scripts.
 
 ## Production isolated restore
 
