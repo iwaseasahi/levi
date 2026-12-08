@@ -16,8 +16,8 @@ release.
 
 ## Service objectives and backup requirements
 
-The selected single-VPS implementation must prove these entry criteria before
-traffic is enabled:
+The selected single-VPS implementation uses these recovery objectives and
+backup requirements:
 
 - recovery point objective (RPO): no more than seven days of accepted mutable
   Levi data;
@@ -28,10 +28,8 @@ traffic is enabled:
   operational archives retained for 48 hours before deploys and imports;
 - archive ownership and permissions that prevent the application container from
   reading, modifying, or deleting backups;
-- a successful restore into an isolated environment before first release and
-  at least quarterly thereafter;
-- alert when the newest weekly recovery point exceeds eight days or no successful
-  restore proof exists. Review restore proof age separately before release.
+- alert when the newest weekly recovery point exceeds eight days or storage
+  reaches the configured limit.
 
 These RPO/RTO objectives cover operator or application error only while the VPS
 and disk remain available. ADR 0005 explicitly provides no objective for VPS,
@@ -44,14 +42,14 @@ The release record must name one human for each role. One person may hold
 multiple roles only when the product owner explicitly accepts that concentration
 of responsibility.
 
-| Role                           | Responsibility                                                                             |
-| ------------------------------ | ------------------------------------------------------------------------------------------ |
-| Go/no-go owner                 | Approves the exact target, source fingerprint, window, and traffic change.                 |
-| Execution owner                | Runs only the reviewed provider-specific commands.                                         |
-| Data verification owner        | Verifies backup restore, schema status, Bible reconciliation, and mutable-data signatures. |
-| Application verification owner | Runs readiness and the critical Chrome smoke flow.                                         |
-| Incident commander             | Owns stop, containment, rollback/forward-recovery choice, and update cadence.              |
-| Communication owner            | Sends only the approved before/after/incident notices.                                     |
+| Role                           | Responsibility                                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------- |
+| Go/no-go owner                 | Approves the exact target, source fingerprint, window, and traffic change.                    |
+| Execution owner                | Runs only the reviewed provider-specific commands.                                            |
+| Data verification owner        | Verifies archive integrity, schema status, Bible reconciliation, and mutable-data signatures. |
+| Application verification owner | Runs readiness and the critical Chrome smoke flow.                                            |
+| Incident commander             | Owns stop, containment, rollback/forward-recovery choice, and update cadence.                 |
+| Communication owner            | Sends only the approved before/after/incident notices.                                        |
 
 No role may be left as “Codex” or an unattended automation for a production
 decision.
@@ -92,26 +90,24 @@ Do not skip or reorder it.
    source does not enter GitHub, ordinary logs, or deployment artifacts.
 4. Capture the target's pre-change backup/recovery point and record its opaque
    provider identifier without credentials or production data.
-5. Restore that recovery point into an isolated target and reconcile critical
-   counts/content fingerprints within the RTO budget.
-6. With traffic still disabled, apply the reviewed additive Prisma migrations.
-7. Stage the exact application release with no user traffic and verify
+5. With traffic still disabled, apply the reviewed additive Prisma migrations.
+6. Stage the exact application release with no user traffic and verify
    liveness/logging. The application tolerates an empty Bible catalog only
    during this closed compatibility window.
-8. Import the exact Bible dump and require full plus safe sample fingerprint
+7. Import the exact Bible dump and require full plus safe sample fingerprint
    reconciliation. A rerun must report `unchanged`. There is no database rights
    status to activate.
-9. Provision only approved platform operators and Church accounts. Transfer
+8. Provision only approved platform operators and Church accounts. Transfer
    one-time credentials through the direct process; there is no email service.
-10. Run readiness and every smoke check below against the staged target.
-11. Obtain a fresh traffic-cutover approval and enable production traffic.
-12. Observe the stabilization window with the named incident commander and no
+9. Run readiness and every smoke check below against the staged target.
+10. Obtain a fresh traffic-cutover approval and enable production traffic.
+11. Observe the stabilization window with the named incident commander and no
     unowned critical alerts.
-13. Have the communication owner send the completion notice and attach only
+12. Have the communication owner send the completion notice and attach only
     anonymous evidence to the release record.
 
-The old Ginmaku service remains the source of truth until step 11. Levi becomes
-the sole source of truth for new accounts, folders, and bookmarks at step 11.
+The old Ginmaku service remains the source of truth until step 10. Levi becomes
+the sole source of truth for new accounts, folders, and bookmarks at step 10.
 There is no dual-write interval.
 
 ## Mandatory stop conditions
@@ -120,7 +116,7 @@ Stop before the next step when any of these occurs:
 
 - approval, target, release identifier, source checksum, or owner differs from
   the release record;
-- backup capture, archive validation, isolated restore, RPO, or RTO proof fails;
+- backup capture or archive validation fails;
 - documented authorization to display JSS3 and NKJV is missing or the Bible
   source/count/fingerprint differs from the signed-off rehearsal;
 - schema migration fails, reports drift, or requires an unreviewed destructive
@@ -159,7 +155,7 @@ show redaction before it receives production data. Minimum alerts are:
 | Database connectivity         | Any sustained failure over 1 minute            | Remove traffic and evaluate provider status/recovery.       |
 | Bible query or saved mutation | More than 1% failures for 5 minutes            | Stop affected workflow; preserve anonymous codes.           |
 | Backup age                    | Newest weekly point older than eight days      | Block release and restore claims.                           |
-| Restore proof age             | Older than 90 days                             | Block release until a new isolated restore passes.          |
+| Backup filesystem capacity    | Reaches the configured limit (default 80%)     | Investigate disk usage before proceeding with the release.  |
 
 ## Recovery decision
 
@@ -196,13 +192,13 @@ production authority:
 
 ```bash
 pnpm release:checklist:dry-run
-pnpm backup:rehearse
+pnpm backup:config:check
 pnpm migration:bible:rehearse /approved/local/path/ginmaku.sql
 pnpm test:e2e
 pnpm check
 ```
 
 The checklist dry-run must return `prepared-with-human-gates`,
-`productionExecuted: false`, seven pending human gates, and 13 ordered steps.
+`productionExecuted: false`, seven pending human gates, and 12 ordered steps.
 A passing dry-run means the plan is structurally complete, not that production
 is ready or approved.

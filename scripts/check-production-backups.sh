@@ -21,9 +21,4 @@ if [[ ! "$capacity_used" =~ ^[0-9]+$ ]] || (( capacity_used >= capacity_limit ))
   exit 1
 fi
 
-latest_restore_proof="${backup_root}/restore-proofs/latest.env"
-if [[ ! -f "$latest_restore_proof" ]]; then
-  echo "No successful isolated restore proof exists." >&2
-  exit 1
-fi
-echo "Backup health passed: weekly=${latest_weekly} capacity_percent=${capacity_used} restore_proof=${latest_restore_proof}"
+echo "Backup health passed: weekly=${latest_weekly} capacity_percent=${capacity_used}"

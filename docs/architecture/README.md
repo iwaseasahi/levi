@@ -37,6 +37,7 @@ them in implementation code.
 | [0019](0019-production-release-notifications.md) | accepted | Private release observations and independent Slack delivery |
 | [0020](0020-external-readiness-monitoring.md) | superseded | Independent public readiness monitoring with UptimeRobot |
 | [0021](0021-retire-github-readiness-smoke.md) | accepted | UptimeRobot as the sole periodic external readiness probe |
+| [0022](0022-backup-health-and-release-policy.md) | accepted | Backup freshness and capacity as routine health signals |
 
 Implementation-level data rules are documented in
 [`database-conventions.md`](database-conventions.md) and the accepted

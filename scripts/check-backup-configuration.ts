@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -84,5 +93,58 @@ assert.match(rehearsalScript, /backup_root}\/weekly/);
 const healthScript = readFileSync(scriptPaths[3]!, "utf8");
 assert.match(healthScript, /weekly.*-mmin -11520/s);
 assert.doesNotMatch(healthScript, /latest_hourly/);
+
+const backupRoot = mkdtempSync(path.join(tmpdir(), "levi-backup-health."));
+try {
+  const weeklyDirectory = path.join(backupRoot, "weekly");
+  const archive = path.join(weeklyDirectory, "fixture.tar.cms");
+  mkdirSync(weeklyDirectory);
+  writeFileSync(
+    path.join(backupRoot, "df"),
+    `#!/usr/bin/env bash
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n'
+printf 'fixture 1000 100 900 %s%% /fixture\\n' "$BACKUP_TEST_DISK_USE"
+`,
+    { mode: 0o755 },
+  );
+  const checkHealth = (diskUse: string) =>
+    spawnSync("bash", [scriptPaths[3]!], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${backupRoot}:${process.env.PATH ?? ""}`,
+        LEVI_ALLOW_NON_ROOT_FOR_REHEARSAL: "true",
+        LEVI_BACKUP_ROOT: backupRoot,
+        LEVI_BACKUP_CAPACITY_PERCENT: "80",
+        BACKUP_TEST_DISK_USE: diskUse,
+      },
+    });
+
+  const missingArchive = checkHealth("10");
+  assert.equal(missingArchive.status, 1, missingArchive.stderr);
+  assert.match(missingArchive.stderr, /No encrypted weekly Levi backup/);
+
+  writeFileSync(archive, "synthetic archive for the freshness check");
+  const stale = new Date(Date.now() - 9 * 24 * 60 * 60 * 1000);
+  utimesSync(archive, stale, stale);
+  const staleArchive = checkHealth("10");
+  assert.equal(staleArchive.status, 1, staleArchive.stderr);
+  assert.match(staleArchive.stderr, /No encrypted weekly Levi backup/);
+
+  const current = new Date();
+  utimesSync(archive, current, current);
+  const withoutRestoreProof = checkHealth("10");
+  assert.equal(withoutRestoreProof.status, 0, withoutRestoreProof.stderr);
+  assert.match(
+    withoutRestoreProof.stdout,
+    /Backup health passed: .*capacity_percent=10/,
+  );
+
+  const atCapacity = checkHealth("80");
+  assert.equal(atCapacity.status, 1, atCapacity.stderr);
+  assert.match(atCapacity.stderr, /filesystem usage is 80% \(limit 80%\)/);
+} finally {
+  rmSync(backupRoot, { recursive: true, force: true });
+}
 
 console.log("Backup and restore configuration passed safety invariants.");
