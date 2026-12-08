@@ -2,6 +2,7 @@
 set -euo pipefail
 
 readonly base_url="${LEVI_PRODUCTION_BASE_URL:-}"
+readonly uptimerobot_primary="${LEVI_UPTIMEROBOT_PRIMARY:-false}"
 readonly compose_file="${LEVI_COMPOSE_FILE:-/opt/levi/deploy/production/compose.yaml}"
 readonly environment_file="${LEVI_ENV_FILE:-/etc/levi/production.env}"
 readonly disk_limit="${LEVI_DISK_CAPACITY_PERCENT:-80}"
@@ -13,19 +14,24 @@ if [[ "${EUID}" -ne 0 && "${LEVI_ALLOW_NON_ROOT_FOR_REHEARSAL:-false}" != "true"
   echo "Production health checks must run as root." >&2
   exit 2
 fi
-if [[ ! "$base_url" =~ ^https://[^/]+$ ]]; then
-  echo "LEVI_PRODUCTION_BASE_URL must be an exact HTTPS origin." >&2
-  exit 2
-fi
 
 compose() {
   docker compose --env-file "$environment_file" --file "$compose_file" "$@"
 }
 
-readiness="$(curl --fail --silent --show-error --max-time 10 "${base_url}/api/ready")"
-if [[ "$(printf '%s' "$readiness" | jq -r '.status // empty')" != "ready" ]]; then
-  echo "Levi readiness response was not ready." >&2
-  exit 1
+public_readiness="delegated"
+if [[ "$uptimerobot_primary" != "true" ]]; then
+  if [[ ! "$base_url" =~ ^https://[^/]+$ ]]; then
+    echo "LEVI_PRODUCTION_BASE_URL must be an exact HTTPS origin." >&2
+    exit 2
+  fi
+
+  readiness="$(curl --fail --silent --show-error --max-time 10 "${base_url}/api/ready")"
+  if [[ "$(printf '%s' "$readiness" | jq -r '.status // empty')" != "ready" ]]; then
+    echo "Levi readiness response was not ready." >&2
+    exit 1
+  fi
+  public_readiness="ready"
 fi
 
 compose exec -T postgres sh -c \
@@ -79,4 +85,4 @@ if [[ ! "$five_xx_count" =~ ^[0-9]+$ ]] || (( five_xx_count >= five_xx_limit ));
   exit 1
 fi
 
-echo "Production health passed: readiness=ready database=ready disk_percent=${disk_used} memory_percent=${memory_used} slide_image_percent=${image_capacity_used} slide_image_table_bytes=${image_table_bytes} database_bytes=${database_bytes} weekly_backup_bytes=${latest_backup_bytes} five_xx_5m=${five_xx_count}"
+echo "Production health passed: readiness=${public_readiness} database=ready disk_percent=${disk_used} memory_percent=${memory_used} slide_image_percent=${image_capacity_used} slide_image_table_bytes=${image_table_bytes} database_bytes=${database_bytes} weekly_backup_bytes=${latest_backup_bytes} five_xx_5m=${five_xx_count}"

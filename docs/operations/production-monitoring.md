@@ -4,7 +4,7 @@
 
 `levi-health.timer` runs every minute on the VPS and fails closed when any signal is unhealthy:
 
-- public `/api/ready` is not HTTP 200 with `status=ready` within 10 seconds;
+- before cutover, public `/api/ready` does not report `status=ready` within 10 seconds;
 - PostgreSQL `pg_isready` fails;
 - no encrypted weekly backup is newer than eight days;
 - no successful isolated restore proof exists;
@@ -13,12 +13,12 @@
 - host memory use reaches 90%;
 - Caddy records at least five 5xx responses in five minutes.
 
-GitHub's `Production smoke` workflow checks public readiness at minute zero of
-every hour when `PRODUCTION_BASE_URL` is configured. This is a low-cost
-supplementary external check; scheduled Actions may be delayed and are not an
-SLA. A failed workflow posts a fixed, non-sensitive message and the Actions run
-URL to Slack when `SLACK_MONITORING_WEBHOOK_URL` is configured. The VPS-side
-timer remains the source for DB, capacity, backup, and 5xx signals.
+Before cutover, GitHub's `Production smoke` workflow checks public readiness at
+minute zero of every hour when `PRODUCTION_BASE_URL` is configured. Scheduled
+Actions may be delayed. A failed check posts a fixed message and the Actions run
+URL to Slack when `SLACK_MONITORING_WEBHOOK_URL` is configured. After cutover,
+scheduled runs skip the readiness job and the same workflow is available for
+manual checks.
 
 The VPS-side check remains every minute. `run-production-health-monitor.sh`
 records only whether an incident is active in `/var/lib/levi-monitoring`. It
@@ -41,6 +41,53 @@ journal. Compare these aggregate samples to assess 14-day growth without
 querying church content. The hard alerts remain the 80% per-church quota,
 root-disk, and backup-filesystem thresholds; abnormal growth below those limits
 requires an operations Issue and quota/S3 review under ADR 0016.
+
+## UptimeRobot cutover
+
+Follow [ADR 0020](../architecture/0020-external-readiness-monitoring.md). The
+application's deploy, Caddy and Compose probes continue on their own paths.
+
+1. Keep `LEVI_UPTIMEROBOT_PRIMARY` unset or `false` in both GitHub Actions
+   repository variables and the VPS's `/etc/levi/monitoring.env`. Confirm
+   `Production smoke` and `levi-health.timer` are running normally.
+2. With the operator's approval, create a **Keyword** monitor named
+   **Levi production readiness** in the [UptimeRobot dashboard](https://dashboard.uptimerobot.com/monitors).
+   Use `https://levi-system.com/api/ready` as the HTTPS target and configure
+   the monitor to go Down when the keyword `"status":"ready"` is missing.
+   Confirm the monitor stores no credentials, custom headers or query string.
+   Keep the monitor private and leave it off status pages. Use a five-minute
+   interval if available on the existing plan. See the
+   [monitor types and keyword settings](https://help.uptimerobot.com/en/articles/11358441-understanding-uptimerobot-monitor-types-a-guide-to-essential-services)
+   and [plan intervals](https://uptimerobot.com/pricing/).
+3. Attach the approved operator destination for both Down and Up alerts. Reuse
+   an active Slack integration for the private operations channel if available.
+   Installing the native Slack app requires a paid plan. If no Slack route is
+   available, keep existing probes active until the operator approves a
+   different route such as email. See the
+   [Slack integration requirements](https://help.uptimerobot.com/en/articles/16954860-how-to-connect-slack-to-uptimerobot-with-the-slack-app).
+4. Observe at least two consecutive Up checks. With approval to send a test,
+   use **Test Notification** on the monitor and confirm that the destination
+   receives both simulated Down and Up alerts. Keep Levi running throughout
+   the test. Record the observation times, destination type and test results
+   in #615, without recipient addresses or channel identifiers. See the
+   [provider's test notification procedure](https://help.uptimerobot.com/en/articles/11602913-how-to-test-notifications-in-uptimerobot-quick-guide).
+5. Verify the flag-aware workflow is on `main` and the flag-aware health
+   script is installed in `/opt/levi` via the approved production release
+   process. After approval, set `LEVI_UPTIMEROBOT_PRIMARY=true` in the VPS
+   environment file, preserving the other settings and file permissions. Start
+   `levi-health.service` and confirm a successful result, a health line with
+   `readiness=delegated database=ready`, capacity and 5xx fields, and three
+   lifecycle samples. The environment file is read on each service invocation.
+6. With UptimeRobot still Up, set the GitHub Actions repository variable
+   `LEVI_UPTIMEROBOT_PRIMARY` to `true`. Confirm the next scheduled readiness
+   job skips and a manual `Production smoke` run passes. Record the Actions
+   run URLs and VPS verification time in #615.
+
+To roll back, restore both flags to `false` or unset them. Confirm the next VPS
+health run reports `readiness=ready` and manually run `Production smoke`, then
+confirm the following scheduled readiness job runs. Restore these checks before
+pausing the UptimeRobot monitor when possible. Keep the existing GitHub and VPS
+Slack settings available during cutover and rollback.
 
 ## Container lifecycle evidence
 
@@ -123,7 +170,8 @@ Slack app, enable Incoming Webhooks, and add a webhook to that channel following
 The generated URL is a secret tied to that channel. Do not paste it into an
 Issue, PR, chat, terminal output, or repository file.
 
-Store the same URL in these two protected locations:
+For the existing GitHub and VPS routes, store the same URL in these two
+protected locations:
 
 1. GitHub repository Actions secret `SLACK_MONITORING_WEBHOOK_URL`, used only by
    the hourly external readiness workflow.
@@ -187,15 +235,15 @@ Application logs remain structured and must not contain passwords, session token
 
 - Primary incident owner: Levi platform operator. Acknowledges alerts, opens the incident Issue, chooses rollback/forward recovery, and performs approved production actions.
 - Service communication owner: the designated contact for each church. Receives impact, workaround, and recovery updates; never receives credentials or raw logs.
-- Sunday target: acknowledge within 15 minutes when GitHub/VPS alerts are visible, notify affected church contacts within 30 minutes, and update at least every 30 minutes until stable.
+- Sunday target: acknowledge within 15 minutes when an alert is visible, notify affected church contacts within 30 minutes, and update at least every 30 minutes until stable.
 - Weekday target: acknowledge within four hours. Low-traffic non-impacting warnings may be handled in the next maintenance window.
 
-If the VPS cannot send any signal, the next hourly external readiness run fails
-and Slack receives the external alert. A fully stopped VPS cannot send an
-internal recovery message; the hourly workflow will become successful again but
-does not currently send an external recovery notification. If GitHub monitoring
-or Slack is also unavailable, church contacts report projection failure to the
-Levi operator using the separately maintained contact channel. Personal contact
+After cutover, UptimeRobot sends public readiness outage and recovery alerts to
+the approved destination even if the VPS cannot send notifications. In fallback
+mode, the hourly GitHub check sends its configured Slack alert on failure and
+updates its run result on recovery. If external monitoring or notification
+delivery is unavailable, church contacts report projection failure to the Levi
+operator through the separately maintained contact channel. Personal contact
 details do not belong in the repository.
 
 ## Incident minimum record

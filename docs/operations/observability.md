@@ -34,7 +34,7 @@ retention, access, integrity, and privacy must be decided before implementation.
 
 ## Error monitoring
 
-No production monitoring vendor is connected. Before one is selected, complete a
+No vendor receives application error events. Before one is selected, complete a
 data-processing/privacy review, configure server-side filtering and environment
 separation, set bounded retention, verify source-map access, and send a synthetic
 error containing canary fake secrets/personal fields to prove scrubbing. Provider
@@ -46,3 +46,6 @@ stabilization responsibilities are defined in
 [#81](https://github.com/iwaseasahi/levi/issues/81) must select routing and
 ownership and prove redaction with disposable canary data before production
 events are sent to a monitoring provider.
+
+External availability probes are covered separately in the
+[production monitoring runbook](production-monitoring.md).
