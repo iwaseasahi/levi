@@ -127,13 +127,19 @@ export function useSavedContentController({
   }, [loadFolder, refreshKey, run, selectedFolderId]);
 
   useEffect(() => {
-    void Promise.resolve().then(() =>
-      run(async () => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      // Strict Mode can clean up this effect before the queued load starts.
+      if (cancelled) return;
+      return run(async () => {
         const initialFolders = await fetchFolders();
         const initialFolder = currentFolder(initialFolders);
         if (initialFolder) await loadFolder(initialFolder.id);
-      }),
-    );
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchFolders, loadFolder, run]);
 
   const chooseFolder = useCallback(

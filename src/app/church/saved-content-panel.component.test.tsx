@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 
 import axe from "axe-core";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -110,6 +111,48 @@ beforeEach(() => {
 });
 
 describe("SavedContentPanel", () => {
+  it("keeps a folder closed after a discarded Strict Mode load", async () => {
+    const backend = statefulFetcher();
+    const delayedFolder = Promise.withResolvers<Response>();
+    let initialFolderReads = 0;
+    const fetcher = vi.fn<typeof fetch>((input, init) => {
+      const url = new URL(String(input), "https://levi.example");
+      if (url.searchParams.get("folderId") === folderId) {
+        initialFolderReads += 1;
+        if (initialFolderReads === 2) return delayedFolder.promise;
+      }
+      return backend(input, init);
+    });
+    const user = userEvent.setup();
+    render(
+      <SavedContentPanel
+        currentSearch={search}
+        currentSearchTitle={searchTitle}
+        fetcher={fetcher}
+        onSelectSearch={vi.fn()}
+      />,
+      { reactStrictMode: true },
+    );
+
+    const selected = await screen.findByRole("button", {
+      name: "主日礼拝",
+      expanded: true,
+    });
+    await waitFor(() => expect(selected).toBeEnabled());
+    await user.click(selected);
+    expect(selected).toHaveAttribute("aria-expanded", "false");
+
+    await act(async () => {
+      delayedFolder.resolve(
+        Response.json({
+          folder: folder(folderId, "主日礼拝", 0),
+          bookmarks: [],
+        }),
+      );
+    });
+    expect(selected).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("keeps the favorite action disabled without a selected folder and omits the redundant hint", async () => {
     const fetcher = vi.fn<typeof fetch>(async () =>
       Response.json({ folders: [], orderIds: [] }),
