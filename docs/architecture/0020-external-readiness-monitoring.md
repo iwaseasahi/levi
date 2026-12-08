@@ -1,6 +1,6 @@
 # ADR 0020: Check public production readiness with UptimeRobot
 
-- Status: accepted
+- Status: superseded by [ADR 0021](0021-retire-github-readiness-smoke.md)
 - Date: 2026-12-08
 - Decision owners: product owner and operations owner
 - Decision record: Issue #615

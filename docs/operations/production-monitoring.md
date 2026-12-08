@@ -4,7 +4,7 @@
 
 `levi-health.timer` runs every minute on the VPS and fails closed when any signal is unhealthy:
 
-- before cutover, public `/api/ready` does not report `status=ready` within 10 seconds;
+- when the VPS public probe is enabled, public `/api/ready` does not report `status=ready` within 10 seconds;
 - PostgreSQL `pg_isready` fails;
 - no encrypted weekly backup is newer than eight days;
 - no successful isolated restore proof exists;
@@ -13,12 +13,8 @@
 - host memory use reaches 90%;
 - Caddy records at least five 5xx responses in five minutes.
 
-Before cutover, GitHub's `Production smoke` workflow checks public readiness at
-minute zero of every hour when `PRODUCTION_BASE_URL` is configured. Scheduled
-Actions may be delayed. A failed check posts a fixed message and the Actions run
-URL to Slack when `SLACK_MONITORING_WEBHOOK_URL` is configured. After cutover,
-scheduled runs skip the readiness job and the same workflow is available for
-manual checks.
+UptimeRobot checks public `/api/ready` every five minutes and sends Down and Up
+notifications to the approved operator destination.
 
 The VPS-side check remains every minute. `run-production-health-monitor.sh`
 records only whether an incident is active in `/var/lib/levi-monitoring`. It
@@ -42,14 +38,14 @@ querying church content. The hard alerts remain the 80% per-church quota,
 root-disk, and backup-filesystem thresholds; abnormal growth below those limits
 requires an operations Issue and quota/S3 review under ADR 0016.
 
-## UptimeRobot cutover
+## UptimeRobot setup
 
-Follow [ADR 0020](../architecture/0020-external-readiness-monitoring.md). The
+Follow [ADR 0021](../architecture/0021-retire-github-readiness-smoke.md). The
 application's deploy, Caddy and Compose probes continue on their own paths.
 
-1. Keep `LEVI_UPTIMEROBOT_PRIMARY` unset or `false` in both GitHub Actions
-   repository variables and the VPS's `/etc/levi/monitoring.env`. Confirm
-   `Production smoke` and `levi-health.timer` are running normally.
+1. Keep the VPS public probe enabled until the external monitor is verified.
+   In `/etc/levi/monitoring.env`, leave `LEVI_UPTIMEROBOT_PRIMARY` unset or
+   `false`, then confirm `levi-health.timer` is running normally.
 2. With the operator's approval, create a **Keyword** monitor named
    **Levi production readiness** in the [UptimeRobot dashboard](https://dashboard.uptimerobot.com/monitors).
    Use `https://levi-system.com/api/ready` as the HTTPS target and configure
@@ -71,23 +67,27 @@ application's deploy, Caddy and Compose probes continue on their own paths.
    the test. Record the observation times, destination type and test results
    in #615, without recipient addresses or channel identifiers. See the
    [provider's test notification procedure](https://help.uptimerobot.com/en/articles/11602913-how-to-test-notifications-in-uptimerobot-quick-guide).
-5. Verify the flag-aware workflow is on `main` and the flag-aware health
-   script is installed in `/opt/levi` via the approved production release
-   process. After approval, set `LEVI_UPTIMEROBOT_PRIMARY=true` in the VPS
-   environment file, preserving the other settings and file permissions. Start
-   `levi-health.service` and confirm a successful result, a health line with
-   `readiness=delegated database=ready`, capacity and 5xx fields, and three
-   lifecycle samples. The environment file is read on each service invocation.
-6. With UptimeRobot still Up, set the GitHub Actions repository variable
-   `LEVI_UPTIMEROBOT_PRIMARY` to `true`. Confirm the next scheduled readiness
-   job skips and a manual `Production smoke` run passes. Record the Actions
-   run URLs and VPS verification time in #615.
+5. Once the external monitor is verified and the cutover is approved, set
+   `LEVI_UPTIMEROBOT_PRIMARY=true` in the VPS environment file, preserving the
+   other settings and file permissions. Start `levi-health.service` and confirm
+   a successful result, a health line with `readiness=delegated database=ready`,
+   capacity and 5xx fields, and three lifecycle samples. The environment file
+   is read on each service invocation. Record the VPS verification time in the
+   operations Issue.
 
-To roll back, restore both flags to `false` or unset them. Confirm the next VPS
-health run reports `readiness=ready` and manually run `Production smoke`, then
-confirm the following scheduled readiness job runs. Restore these checks before
-pausing the UptimeRobot monitor when possible. Keep the existing GitHub and VPS
-Slack settings available during cutover and rollback.
+### Fallback and on-demand readiness
+
+If UptimeRobot is unavailable, get approval to set the VPS
+`LEVI_UPTIMEROBOT_PRIMARY` flag to `false` or unset it. Verify the next
+`levi-health.service` run reports `readiness=ready`. If the VPS itself is
+unavailable, its timer cannot report the outage, so verify public readiness
+from an independent workstation:
+
+```bash
+set -o pipefail
+curl --fail --silent --show-error --max-time 10 https://levi-system.com/api/ready |
+  jq -e '.status == "ready"'
+```
 
 ## Container lifecycle evidence
 
@@ -170,21 +170,13 @@ Slack app, enable Incoming Webhooks, and add a webhook to that channel following
 The generated URL is a secret tied to that channel. Do not paste it into an
 Issue, PR, chat, terminal output, or repository file.
 
-For the existing GitHub and VPS routes, store the same URL in these two
-protected locations:
+Store the URL as `LEVI_SLACK_WEBHOOK_URL` in the root-owned
+`/etc/levi/monitoring.env` for the VPS transition notifier. Edit the protected
+file without printing its contents and retain mode `600 root:root`. Creating
+the secret and changing the running service require operator approval.
 
-1. GitHub repository Actions secret `SLACK_MONITORING_WEBHOOK_URL`, used only by
-   the hourly external readiness workflow.
-2. Root-owned `/etc/levi/monitoring.env` as `LEVI_SLACK_WEBHOOK_URL`, used only by
-   the VPS-side transition notifier.
-
-For GitHub, enter the value in **Settings > Secrets and variables > Actions >
-New repository secret**. For the VPS, edit the protected file without printing
-its contents and retain mode `600 root:root`. Creating either secret and changing
-the running production service require the operator's explicit approval.
-
-After both values are installed in an approved maintenance window, install the
-updated script and unit, reload systemd, then run one controlled notification
+After configuring the VPS webhook in an approved maintenance window, install
+the updated script and unit, reload systemd, then run one controlled notification
 test. Do not simulate a real outage by stopping production. Instead, use a
 separately reviewed test entrypoint that sends a fixed test message and confirm
 the expected channel receives exactly one event.
@@ -238,13 +230,11 @@ Application logs remain structured and must not contain passwords, session token
 - Sunday target: acknowledge within 15 minutes when an alert is visible, notify affected church contacts within 30 minutes, and update at least every 30 minutes until stable.
 - Weekday target: acknowledge within four hours. Low-traffic non-impacting warnings may be handled in the next maintenance window.
 
-After cutover, UptimeRobot sends public readiness outage and recovery alerts to
-the approved destination even if the VPS cannot send notifications. In fallback
-mode, the hourly GitHub check sends its configured Slack alert on failure and
-updates its run result on recovery. If external monitoring or notification
-delivery is unavailable, church contacts report projection failure to the Levi
-operator through the separately maintained contact channel. Personal contact
-details do not belong in the repository.
+UptimeRobot sends public readiness outage and recovery alerts to the approved
+destination even if the VPS cannot send notifications. If external monitoring
+or notification delivery is unavailable, church contacts report projection
+failure to the Levi operator through the separately maintained contact channel.
+Personal contact details do not belong in the repository.
 
 ## Incident minimum record
 

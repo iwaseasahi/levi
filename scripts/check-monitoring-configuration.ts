@@ -28,10 +28,6 @@ const lifecycleSummary = path.join(
 );
 const healthScript = path.join(root, "scripts", "check-production-health.sh");
 const healthCheck = readFileSync(healthScript, "utf8");
-const workflow = readFileSync(
-  path.join(root, ".github", "workflows", "production-smoke.yml"),
-  "utf8",
-);
 const service = readFileSync(
   path.join(root, "deploy", "production", "systemd", "levi-health.service"),
   "utf8",
@@ -54,18 +50,6 @@ for (const script of [
   const syntax = spawnSync("bash", ["-n", script], { encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr);
 }
-
-assert.match(workflow, /cron: "0 \* \* \* \*"/);
-assert.doesNotMatch(workflow, /cron: "\*\/15/);
-assert.match(workflow, /^  workflow_dispatch:$/m);
-assert.match(
-  workflow,
-  /^    if: \$\{\{ vars\.PRODUCTION_BASE_URL != '' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.LEVI_UPTIMEROBOT_PRIMARY != 'true'\) \}\}$/m,
-);
-assert.match(workflow, /secrets\.SLACK_MONITORING_WEBHOOK_URL/);
-assert.match(workflow, /if: \$\{\{ failure\(\) \}\}/);
-assert.match(workflow, /https:\/\/hooks\\\.slack\\\.com\/services\//);
-assert.doesNotMatch(workflow, /echo .*SLACK_MONITORING_WEBHOOK_URL/);
 
 assert.match(
   service,
