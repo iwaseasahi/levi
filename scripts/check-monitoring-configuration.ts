@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -25,10 +26,8 @@ const lifecycleSummary = path.join(
   "scripts",
   "summarize-production-container-lifecycle.sh",
 );
-const healthCheck = readFileSync(
-  path.join(root, "scripts", "check-production-health.sh"),
-  "utf8",
-);
+const healthScript = path.join(root, "scripts", "check-production-health.sh");
+const healthCheck = readFileSync(healthScript, "utf8");
 const workflow = readFileSync(
   path.join(root, ".github", "workflows", "production-smoke.yml"),
   "utf8",
@@ -46,15 +45,23 @@ const monitoringExample = readFileSync(
   "utf8",
 );
 
-const syntax = spawnSync(
-  "bash",
-  ["-n", monitor, lifecycleRecorder, lifecycleSummary],
-  { encoding: "utf8" },
-);
-assert.equal(syntax.status, 0, syntax.stderr);
+for (const script of [
+  healthScript,
+  monitor,
+  lifecycleRecorder,
+  lifecycleSummary,
+]) {
+  const syntax = spawnSync("bash", ["-n", script], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
+}
 
 assert.match(workflow, /cron: "0 \* \* \* \*"/);
 assert.doesNotMatch(workflow, /cron: "\*\/15/);
+assert.match(workflow, /^  workflow_dispatch:$/m);
+assert.match(
+  workflow,
+  /^    if: \$\{\{ vars\.PRODUCTION_BASE_URL != '' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.LEVI_UPTIMEROBOT_PRIMARY != 'true'\) \}\}$/m,
+);
 assert.match(workflow, /secrets\.SLACK_MONITORING_WEBHOOK_URL/);
 assert.match(workflow, /if: \$\{\{ failure\(\) \}\}/);
 assert.match(workflow, /https:\/\/hooks\\\.slack\\\.com\/services\//);
@@ -68,6 +75,7 @@ assert.match(service, /container lifecycle/);
 assert.match(service, /StateDirectory=levi-monitoring/);
 assert.match(service, /StateDirectoryMode=0700/);
 assert.match(timer, /OnUnitActiveSec=1m/);
+assert.match(monitoringExample, /^LEVI_UPTIMEROBOT_PRIMARY=false$/m);
 assert.match(monitoringExample, /^LEVI_SLACK_WEBHOOK_URL=$/m);
 assert.match(monitoringExample, /^LEVI_SLIDE_IMAGE_CAPACITY_PERCENT=80$/m);
 assert.match(healthCheck, /SLIDE_IMAGE_BYTES_PER_CHURCH/);
@@ -76,6 +84,97 @@ assert.match(healthCheck, /slide_image_percent=/);
 assert.match(healthCheck, /slide_image_table_bytes=/);
 assert.match(healthCheck, /database_bytes=/);
 assert.match(healthCheck, /weekly_backup_bytes=/);
+
+const probeFixture = mkdtempSync(path.join(tmpdir(), "levi-public-probe."));
+try {
+  const fixtureHealthScript = path.join(
+    probeFixture,
+    "check-production-health.sh",
+  );
+  const fixtureEnvFile = path.join(probeFixture, "production.env");
+  copyFileSync(healthScript, fixtureHealthScript);
+  writeFileSync(fixtureEnvFile, "SLIDE_IMAGE_BYTES_PER_CHURCH=1024\n");
+
+  const fakeCommands = {
+    curl: `
+printf 'curl %s\\n' "\${!#}" >> "$PROBE_CALLS"
+printf '{"status":"%s"}\\n' "$PROBE_STATUS"`,
+    docker: `
+case "$*" in
+  *pg_isready*) echo database >> "$PROBE_CALLS"; exit "$DATABASE_STATUS" ;;
+  *psql*) echo '10|128|512' ;;
+  *'logs --since 5m'*) echo '{"status":200}' ;;
+  *) exit 2 ;;
+esac`,
+    "check-production-backups.sh": 'echo backups >> "$PROBE_CALLS"',
+    df: "printf 'header\\n/dev/test 100 10 90 10%% /\\n'",
+    free: "echo 'Mem: 100 10 0 0 0 90'",
+    find: "echo '1000 256'",
+  };
+  for (const [name, body] of Object.entries(fakeCommands)) {
+    writeFileSync(
+      path.join(probeFixture, name),
+      `#!/usr/bin/env bash\nset -eu\n${body}\n`,
+      {
+        mode: 0o755,
+      },
+    );
+  }
+
+  const calls = path.join(probeFixture, "calls");
+  const runProbe = (
+    options: {
+      primary?: string;
+      readiness?: string;
+      databaseStatus?: string;
+    } = {},
+  ) => {
+    writeFileSync(calls, "");
+    const env = {
+      ...process.env,
+      PATH: `${probeFixture}:${process.env.PATH ?? ""}`,
+      LEVI_PRODUCTION_BASE_URL: "https://levi.example.test",
+      LEVI_ALLOW_NON_ROOT_FOR_REHEARSAL: "true",
+      LEVI_ENV_FILE: fixtureEnvFile,
+      LEVI_UPTIMEROBOT_PRIMARY: options.primary,
+      PROBE_STATUS: options.readiness ?? "ready",
+      DATABASE_STATUS: options.databaseStatus ?? "0",
+      PROBE_CALLS: calls,
+    };
+    const result = spawnSync("bash", [fixtureHealthScript], {
+      encoding: "utf8",
+      env,
+    });
+    return { ...result, calls: readFileSync(calls, "utf8") };
+  };
+
+  const legacy = runProbe();
+  assert.equal(legacy.status, 0, legacy.stderr);
+  assert.equal(
+    legacy.calls,
+    "curl https://levi.example.test/api/ready\ndatabase\nbackups\n",
+  );
+  assert.match(legacy.stdout, /readiness=ready database=ready/);
+
+  const delegated = runProbe({ primary: "true", readiness: "not-ready" });
+  assert.equal(delegated.status, 0, delegated.stderr);
+  assert.equal(delegated.calls, "database\nbackups\n");
+  assert.match(
+    delegated.stdout,
+    /readiness=delegated database=ready disk_percent=10 memory_percent=10 slide_image_percent=10 slide_image_table_bytes=128 database_bytes=512 weekly_backup_bytes=256 five_xx_5m=0/,
+  );
+
+  const databaseDown = runProbe({ primary: "true", databaseStatus: "1" });
+  assert.equal(databaseDown.status, 1, databaseDown.stderr);
+  assert.equal(databaseDown.calls, "database\n");
+
+  const rolledBack = runProbe({ primary: "false", readiness: "not-ready" });
+  assert.equal(rolledBack.status, 1, rolledBack.stderr);
+  assert.equal(rolledBack.calls, "curl https://levi.example.test/api/ready\n");
+  assert.match(rolledBack.stderr, /Levi readiness response was not ready/);
+} finally {
+  rmSync(probeFixture, { recursive: true, force: true });
+}
 
 const fixture = mkdtempSync(path.join(tmpdir(), "levi-monitoring."));
 try {
@@ -458,5 +557,5 @@ exit 2
 }
 
 console.log(
-  "Monitoring configuration, lifecycle evidence, and Slack transition routing passed.",
+  "Monitoring configuration, public probe cutover, lifecycle evidence, and Slack transition routing passed.",
 );

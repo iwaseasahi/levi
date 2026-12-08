@@ -168,7 +168,9 @@ PRODUCTION_BASE_URL=https://levi-system.com
 ```
 
 Run `Production smoke` manually once and confirm `External readiness` passes
-before relying on its 15-minute schedule.
+before relying on external monitoring. See the
+[production monitoring runbook](production-monitoring.md) for the scheduled
+probe and the UptimeRobot cutover.
 
 ## Failure and rollback
 
