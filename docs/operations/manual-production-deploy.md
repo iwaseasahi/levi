@@ -100,7 +100,6 @@ repository ownerが次を設定します。
   - required reviewerにLevi operatorを指定
   - deployment branchを`main`に制限
   - 日曜の追加承認専用であることを説明へ明記
-- repository variable `PRODUCTION_BASE_URL=https://levi-system.com`
 - repository variable `LEVI_PRODUCTION_DEPLOYMENT`
   - host entrypointが共通transaction lock内でdeploy開始時に`deploying`、成功時に`ready`を自動記録する
   - 手入力で更新しない

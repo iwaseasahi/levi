@@ -41,10 +41,6 @@ const caddyfile = readFileSync(
   path.join(productionDirectory, "Caddyfile"),
   "utf8",
 );
-const smokeWorkflow = readFileSync(
-  path.join(repositoryRoot, ".github", "workflows", "production-smoke.yml"),
-  "utf8",
-);
 
 function normalizeDnsName(value: string) {
   return value.toLowerCase().replace(/\.$/, "");
@@ -79,10 +75,6 @@ function assertConfiguration() {
   assert.match(caddyfile, /^\{\$LEVI_DOMAIN\} \{/m);
   assert.match(caddyfile, /^www\.\{\$LEVI_DOMAIN\} \{/m);
   assert.match(caddyfile, /redir https:\/\/\{\$LEVI_DOMAIN\}\{uri\} 308/);
-  assert.match(
-    smokeWorkflow,
-    /PRODUCTION_BASE_URL" == "https:\/\/levi-system\.com"/,
-  );
 }
 
 function isNoDataError(error: unknown) {

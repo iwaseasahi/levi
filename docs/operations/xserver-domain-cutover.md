@@ -42,15 +42,10 @@ mise exec -- pnpm production:config:check
 
 They confirm that:
 
-- `LEVI_DOMAIN`, Better Auth, monitoring, and the external smoke workflow all
-  use the exact apex origin;
+- `LEVI_DOMAIN`, Better Auth and VPS monitoring use the exact apex origin;
 - Caddy serves the apex and permanently redirects `www`, preserving path and
   query;
 - production Compose passes its security invariants.
-
-Do not set the GitHub `PRODUCTION_BASE_URL` variable yet. The scheduled smoke
-workflow starts running as soon as the variable exists and would report expected
-failures while the domain is unavailable.
 
 ## Human purchase checklist
 
@@ -161,16 +156,8 @@ proves the persisted certificate is reusable. Inspect Caddy logs for certificate
 renewal errors without copying request IPs or other sensitive log fields into an
 Issue.
 
-Only after the live check passes, set the GitHub repository variable exactly to:
-
-```text
-PRODUCTION_BASE_URL=https://levi-system.com
-```
-
-Run `Production smoke` manually once and confirm `External readiness` passes
-before relying on external monitoring. See the
-[production monitoring runbook](production-monitoring.md) for the scheduled
-probe and the UptimeRobot cutover.
+After the live check passes, confirm external coverage through the
+[UptimeRobot setup and notification checks](production-monitoring.md#uptimerobot-setup).
 
 ## Failure and rollback
 
