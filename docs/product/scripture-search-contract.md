@@ -94,6 +94,12 @@ Scripture search keeps its existing integrated sidebar rather than adding a
 second one; audience-only, authentication, forced-password and administrator
 screens do not add it. Successful folder deletion returns to `/folders`.
 
+On `/scripture`, the 240px sidebar shows full folder names at the normal
+button font size. Short titles stay on one line. When a dated title does not
+fit, the meeting starts on the next line. Long names, including undated ones,
+wrap further as needed. The book table yields space before the search and
+projection controls require horizontal scrolling on narrow screens.
+
 The open accordion body contains only document icons and saved scripture links;
 rename, pin, delete, and bookmark-title controls never appear there. Bookmarks
 can be reordered with native Chrome drag-and-drop. The client submits the

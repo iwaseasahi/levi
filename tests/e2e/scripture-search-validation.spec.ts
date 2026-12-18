@@ -101,12 +101,17 @@ test("validates the Ginmaku search form and projects each language mode", async 
         bookChoices.length > 0 &&
         bookChoices.every((book) => {
           const bounds = book.getBoundingClientRect();
-          return bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+          return (
+            bounds.top >= 0 &&
+            bounds.bottom <= window.innerHeight &&
+            bounds.left >= 0 &&
+            bounds.right <= window.innerWidth
+          );
         }),
       documentHasVerticalScroll:
         document.documentElement.scrollHeight > window.innerHeight,
-      ginmakuFixedWorkspace:
-        index.left === 230 &&
+      ginmakuDesktopWorkspace:
+        index.left === 260 &&
         index.width === 940 &&
         window.innerWidth - index.right > 0,
       ginmakuToolbarOrder:
@@ -126,14 +131,19 @@ test("validates the Ginmaku search form and projects each language mode", async 
         const bounds = document
           .querySelector(selector)!
           .getBoundingClientRect();
-        return bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+        return (
+          bounds.top >= 0 &&
+          bounds.bottom <= window.innerHeight &&
+          bounds.left >= 0 &&
+          bounds.right <= window.innerWidth
+        );
       }),
     };
   });
   expect(viewportLayout).toEqual({
     allBooksInsideViewport: true,
     documentHasVerticalScroll: false,
-    ginmakuFixedWorkspace: true,
+    ginmakuDesktopWorkspace: true,
     ginmakuToolbarOrder: true,
     rangeUnitsFollowInputs: true,
     trackedControlsInsideViewport: true,

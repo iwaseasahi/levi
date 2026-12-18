@@ -15,6 +15,18 @@ import { moveBy, moveTo } from "@/domain/order";
 import { FavoritePortal } from "./favorite-portal";
 import { useSavedContentController } from "./use-saved-content-controller";
 
+function FolderName({ name }: { name: string }) {
+  const datePrefix = /^\d{4}-\d{2}-\d{2} /.exec(name)?.[0];
+  if (!datePrefix) return <span className="folder-name">{name}</span>;
+
+  return (
+    <span className="folder-name">
+      {datePrefix}
+      <span className="folder-meeting">{name.slice(datePrefix.length)}</span>
+    </span>
+  );
+}
+
 export function SavedContentPanel({
   currentSearch,
   currentSearchTitle,
@@ -165,7 +177,7 @@ export function SavedContentPanel({
                       >
                         {open ? "▾" : "▸"}
                       </span>
-                      <span className="folder-name">{folder.name}</span>
+                      <FolderName name={folder.name} />
                     </button>
                     <a
                       aria-label={`${folder.name}を編集`}
