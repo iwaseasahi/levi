@@ -109,3 +109,15 @@ also restores compatibility for Windows batch files found on PATH. Its npm
 metadata matches official tag commit `9bfd202a902078177b7e80d5eed4514ee6efc2d0`,
 with unchanged Node >=8 and runtime dependency ranges. Prisma's existing
 production and migration graph still uses the same transitive override.
+
+Issue #626 updates the existing Vite override to 8.2.6 (MIT) for
+[GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
+The production dependency inventory includes Vite through Better Auth's
+Vitest peer. The npm registry offers 8.2.6 in the same minor line, above
+the advisory's 8.2.5 fix boundary. Its repository points to vitejs/vite,
+the SHA-512 integrity matches the lockfile, and npm lists SLSA provenance.
+The Node engine range includes 24.22.1. Vite requires Rolldown `~1.2.18`,
+so the lockfile moves from 1.2.5 to 1.2.19 with matching platform bindings.
+The new emnapi beta entries belong to the optional WebAssembly binding.
+GitHub dependency review lists MIT for all added packages. The audit and
+license gates are unchanged.
