@@ -116,5 +116,8 @@ The production dependency inventory includes Vite through Better Auth's
 Vitest peer. The npm registry offers 8.2.6 in the same minor line, above
 the advisory's 8.2.5 fix boundary. Its repository points to vitejs/vite,
 the SHA-512 integrity matches the lockfile, and npm lists SLSA provenance.
-The Node engine range includes 24.22.1. This patch updates the associated
-Rolldown packages and preserves the audit and license gates.
+The Node engine range includes 24.22.1. Vite requires Rolldown `~1.2.18`,
+so the lockfile moves from 1.2.5 to 1.2.19 with matching platform bindings.
+The new emnapi beta entries belong to the optional WebAssembly binding.
+GitHub dependency review lists MIT for all added packages. The audit and
+license gates are unchanged.
