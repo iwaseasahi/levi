@@ -11,7 +11,11 @@
 }
 
 .ginmaku-search-workspace {
-  display: block;
+  --folder-width: 240px;
+}
+
+.ginmaku-search-workspace .ginmaku-bookmark-container {
+  width: var(--folder-width);
 }
 
 .scripture-settings {
@@ -97,11 +101,12 @@
   position: absolute;
   top: 8px;
   bottom: 8px;
-  left: 230px;
+  left: calc(8px + var(--folder-width) + 12px);
+  right: 8px;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  width: 940px;
-  min-width: 940px;
+  min-width: 800px;
+  max-width: 940px;
   min-height: 0;
   padding: 0;
 }

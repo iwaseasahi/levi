@@ -213,9 +213,22 @@
 
 .ginmaku-bookmark-container .folder-name {
   min-width: 0;
+}
+
+.church-sidebar-workspace .folder-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ginmaku-search-workspace .folder-name {
+  overflow-wrap: anywhere;
+}
+
+/* Keep the meeting together after the date whenever it fits on its own line. */
+.ginmaku-search-workspace .folder-meeting {
+  display: inline-block;
+  max-width: 100%;
 }
 
 .ginmaku-bookmark-container .selected-content {

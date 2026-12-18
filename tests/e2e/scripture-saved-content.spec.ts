@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 
+import { prisma } from "@/infrastructure/database/client";
 import { expect, test } from "./scripture-fixture";
 import { loginToScripture, selectGenesis } from "./scripture-helpers";
 
@@ -47,8 +48,7 @@ test("creates, reorders, restores, edits, and deletes folders and bookmarks", as
   await expect(worshipFolder).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(worshipFolder).toHaveAttribute("aria-expanded", "true");
   const worshipFolderName = worshipFolder.locator(".folder-name");
-  await expect(worshipFolderName).toHaveCSS("white-space", "nowrap");
-  await expect(worshipFolderName).toHaveCSS("text-overflow", "ellipsis");
+  await expect(worshipFolderName).toHaveCSS("text-overflow", "clip");
   expect(
     await worshipFolderName.evaluate(
       (element) => element.scrollWidth <= element.clientWidth,
@@ -281,4 +281,113 @@ test("creates, reorders, restores, edits, and deletes folders and bookmarks", as
   await page.getByRole("button", { name: "フォルダーを削除" }).click();
   await expect(page).toHaveURL(/\/folders$/);
   await expect(page.getByRole("link", { name: "礼拝用を編集" })).toHaveCount(0);
+});
+
+test("keeps same-day services distinct and wraps full folder names beside the book list", async ({
+  context,
+  page,
+  scriptureAccount,
+}) => {
+  const services = ["2026-08-23 第一礼拝", "2026-08-23 第二礼拝"] as const;
+  const meeting = "夏の特別合同礼拝";
+  const dated = "2026-08-23 " + meeting;
+  const undated = "SundayService".repeat(5);
+  const names = [
+    ...services,
+    dated,
+    undated,
+    ...Array.from({ length: 16 }, (_, i) => "集会 " + i),
+  ];
+  await prisma.folder.createMany({
+    data: names.map((name, position) => ({
+      churchId: scriptureAccount.churchId,
+      name,
+      position,
+    })),
+  });
+  // The shared database fixture has only two books. Exercise all three columns.
+  await page.route("**/api/scripture/catalog?*", (route) =>
+    route.fulfill({
+      json: {
+        books: Array.from({ length: 66 }, (_, i) => ({
+          code: "B" + i,
+          name: "書巻" + i,
+          japaneseName: "テスト書巻" + i,
+          englishName: "TEST " + i,
+        })),
+        chapters: [],
+        verses: [],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await loginToScripture(context, page, scriptureAccount);
+  const sidebar = page.locator("#bookmark_container");
+  const toggle = (name: string) =>
+    sidebar.getByRole("button", { name, exact: true });
+  await expect(toggle(services[0])).toHaveAttribute("aria-expanded", "true");
+  await expect(sidebar).toHaveCSS("width", "240px");
+  expect(
+    await sidebar.evaluate((el) => el.scrollHeight > el.clientHeight),
+  ).toBe(true);
+  // Reserve the space a classic scrollbar takes on overlay-scrollbar systems.
+  await sidebar.evaluate((el) => {
+    if (el.clientWidth === el.getBoundingClientRect().width)
+      el.style.paddingRight = "17px";
+  });
+  for (const name of [...services, dated, undated]) {
+    const label = toggle(name).locator(".folder-name");
+    await expect(label).toHaveText(name);
+    const row = (await toggle(name).boundingBox())!;
+    if (name === dated || name === undated)
+      expect(row.height).toBeGreaterThan(34);
+    else expect(row.height).toBeLessThanOrEqual(34);
+    const edit = sidebar.getByRole("link", { name: name + "を編集" });
+    expect(row.x + row.width).toBeLessThan((await edit.boundingBox())!.x);
+    expect(
+      await label.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true);
+  }
+  const meetingBox = await toggle(dated).getByText(meeting).boundingBox();
+  const titleBox = await toggle(dated).locator(".folder-name").boundingBox();
+  expect(meetingBox!.y).toBeGreaterThan(titleBox!.y + 5);
+  expect(meetingBox!.x).toBeCloseTo(titleBox!.x, 0);
+  await toggle(dated).focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    sidebar.getByRole("link", { name: dated + "を編集" }),
+  ).toBeFocused();
+
+  await expect(page.locator(".ginmaku-book-choice")).toHaveCount(66);
+  for (const [width, height] of [
+    [1080, 720],
+    [1280, 720],
+    [1365, 683],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator(".projection-control-panel")).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(page.locator(".scripture-search-console")).toBeInViewport({
+      ratio: 1,
+    });
+    expect(
+      await page
+        .locator(".ginmaku-book-choice")
+        .evaluateAll((books) =>
+          books.every(
+            (book) =>
+              book.scrollWidth <= book.clientWidth &&
+              book.getBoundingClientRect().bottom <= window.innerHeight,
+          ),
+        ),
+    ).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
 });

@@ -213,9 +213,12 @@ describe("SavedContentPanel", () => {
     await user.type(dateInput, "2026-08-23");
     await user.type(screen.getByLabelText("集会名"), "第二礼拝");
     await user.click(screen.getByRole("button", { name: "作成" }));
-    expect(
-      await screen.findByRole("button", { name: "2026-08-23 第二礼拝" }),
-    ).toHaveAttribute("aria-expanded", "true");
+    const created = await screen.findByRole("button", {
+      name: "2026-08-23 第二礼拝",
+    });
+    expect(created).toHaveAttribute("aria-expanded", "true");
+    expect(created).toHaveAttribute("title", "2026-08-23 第二礼拝");
+    expect(within(created).getByText("第二礼拝")).toBeVisible();
     expect(
       screen.getByRole("link", { name: "2026-08-23 第二礼拝を編集" }),
     ).toHaveAttribute("href", `/folders/${createdFolderId}/edit`);
