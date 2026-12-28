@@ -121,3 +121,13 @@ so the lockfile moves from 1.2.5 to 1.2.19 with matching platform bindings.
 The new emnapi beta entries belong to the optional WebAssembly binding.
 GitHub dependency review lists MIT for all added packages. The audit and
 license gates are unchanged.
+
+Issue #534 advances the existing MySQL2 override to 3.25.0 (MIT). The
+[upstream advisory](https://github.com/advisories/GHSA-f763-mv98-7rv9)
+lists it as the first fix for a high-severity SQL injection advisory.
+It also contains the fix for [GHSA-rgwj-5xj2-c3m3](https://github.com/advisories/GHSA-rgwj-5xj2-c3m3).
+Better Auth and Prisma include MySQL2 in their installed peer graph.
+Levi configures PostgreSQL. The override removes the affected release
+from the audited graph. The [upstream release](https://github.com/sidorares/node-mysql2/releases/tag/v3.25.0)
+matches npm's source commit and declared SHA-512 integrity. npm publishes
+SLSA provenance and the Node engine range includes 24.22.1.
