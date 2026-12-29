@@ -105,10 +105,20 @@ screens and Open again.
   Scripture font scale resets to the validated browser-local default (100% when
   missing or invalid); Slide does not expose or apply font-scale actions. Blank
   resets. Late old-document loads are discarded.
-- The audience checks `/api/church/session` every 30 seconds and whenever it
-  becomes visible. Any denied or failed check irreversibly clears text until the
-  page is reloaded through an eligible session. Later direct control messages
-  cannot repopulate a failed-closed audience.
+- The scripture audience checks `/api/church/session` every 30 seconds, on
+  visibility and on browser `online` events. Only HTTP 204 confirms access.
+  Checks run one at a time with a 10-second timeout.
+- After a verse has loaded, a network failure, timeout, HTTP 408, 429 or 5xx
+  retains that verse, its scale and blank state. The audience rejects commands
+  and discards pending moves. In v2 a retained location with both `ready` and
+  `authorized` false signals reconnection to the scripture controller. Only
+  the controller shows a status message. A successful check resumes controls
+  without fetching the verse again. Failed checks retry after five seconds.
+- Denial (401/403), unexpected responses, or a failed check before a verse
+  has loaded clear the location and text until an eligible reload. Late
+  responses cannot reopen this state. Detection of revocation can be delayed
+  throughout an outage. [ADR 0023](../architecture/0023-scripture-projection-continuity.md)
+  limits this exception to scripture. Slide revalidation remains fail-closed.
 
 Navigation outside the initial result range and across chapter boundaries uses
 the [scripture navigation contract](scripture-navigation-contract.md) without

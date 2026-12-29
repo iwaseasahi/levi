@@ -255,6 +255,7 @@ export function ScriptureSearchFields({
 }
 
 export function ScriptureSearchFeedback({
+  reconnecting,
   books,
   catalogError,
   interactionError,
@@ -264,6 +265,7 @@ export function ScriptureSearchFeedback({
   books: ScriptureCatalogBook[];
   catalogError: string;
   interactionError: string;
+  reconnecting: boolean;
   loading: boolean;
   onRetry: () => void;
 }) {
@@ -274,6 +276,11 @@ export function ScriptureSearchFeedback({
 
   return (
     <div className="search-feedback" aria-live="polite">
+      {reconnecting && (
+        <p role="status">
+          投映画面はそのままです。再接続後に操作を再開できます。
+        </p>
+      )}
       {loading ? (
         <p className="sr-only" role="status">
           検索候補を読み込んでいます。

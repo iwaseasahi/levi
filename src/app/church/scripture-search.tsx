@@ -29,6 +29,11 @@ export function ScriptureSearch({
 }) {
   const catalog = useScriptureCatalog(fetcher, initialSelection);
   const audience = useDirectAudienceController();
+  // A terminal denial clears the location. Only a paused projection keeps it.
+  const reconnecting =
+    !!audience.state?.content.location &&
+    !audience.state.presentation.authorized &&
+    !audience.state.presentation.ready;
   const [validationError, setValidationError] = useState("");
   const currentSearch = normalizeScriptureSearch(
     catalog.selection,
@@ -120,9 +125,12 @@ export function ScriptureSearch({
           fontScale={audience.state?.presentation.fontScale ?? defaultFontScale}
         >
           <ScriptureSearchFeedback
+            reconnecting={reconnecting}
             books={catalog.books}
             catalogError={catalog.error}
-            interactionError={validationError || audience.error}
+            interactionError={
+              validationError || (reconnecting ? "" : audience.error)
+            }
             loading={catalog.loading}
             onRetry={() => void catalog.loadCatalog(catalog.selection)}
           />
