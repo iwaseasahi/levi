@@ -8,7 +8,11 @@ import type {
 } from "@/domain/scripture/search";
 import { parseJsonResponse } from "../client-api";
 
-export type AudienceStatus = "loading" | "ready" | "error";
+const CHECK_INTERVAL_MS = 30_000;
+const RETRY_INTERVAL_MS = 5_000;
+const CHECK_TIMEOUT_MS = 10_000;
+
+export type AudienceStatus = "loading" | "ready" | "reconnecting" | "error";
 export type AudienceDirection = "previous" | "next";
 
 export function useAudienceData(selection: ScriptureSearch) {
@@ -16,11 +20,12 @@ export function useAudienceData(selection: ScriptureSearch) {
   const [status, setStatus] = useState<AudienceStatus>("loading");
   const [message, setMessage] = useState("");
   const currentRef = useRef<ScriptureSearchItem | null>(null);
-  const authorizedRef = useRef(true);
+  const access = useRef<"active" | "reconnecting" | "stopped">("active");
   const navigationQueue = useRef(Promise.resolve());
+  const navigationEpoch = useRef(0);
 
   const failClosed = useCallback(() => {
-    authorizedRef.current = false;
+    access.current = "stopped";
     currentRef.current = null;
     setCurrent(null);
     setStatus("error");
@@ -53,12 +58,12 @@ export function useAudienceData(selection: ScriptureSearch) {
         }>(response, "search unavailable");
         const first = result.items[0];
         if (!first) throw new Error("search empty");
-        if (!active || !authorizedRef.current) return;
+        if (!active || access.current !== "active") return;
         currentRef.current = first;
         setCurrent(first);
         setStatus("ready");
       } catch {
-        if (!active || !authorizedRef.current) return;
+        if (!active || access.current !== "active") return;
         setStatus("error");
         setMessage("投影する御言葉を読み込めませんでした。");
       }
@@ -69,34 +74,78 @@ export function useAudienceData(selection: ScriptureSearch) {
   }, [failClosed, selection]);
 
   useEffect(() => {
+    let active = true;
+    let checking = false;
+    const stopped = () => access.current === "stopped";
+    let timer: number;
+    function scheduleCheck() {
+      timer = window.setTimeout(
+        verifySession,
+        access.current === "reconnecting"
+          ? RETRY_INTERVAL_MS
+          : CHECK_INTERVAL_MS,
+      );
+    }
     async function verifySession() {
+      if (checking || stopped()) return;
+      checking = true;
+      window.clearTimeout(timer);
+      let code: number;
       try {
         const response = await fetch("/api/church/session", {
           cache: "no-store",
           headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
         });
-        if (response.ok) return;
+        code = response.status;
       } catch {
-        // Fail closed: connectivity loss cannot preserve protected text.
+        code = 0;
       }
-      failClosed();
+      checking = false;
+      if (!active || stopped()) return;
+      if (code === 204) {
+        if (access.current === "reconnecting") {
+          access.current = "active";
+          setStatus("ready");
+        }
+      } else if (
+        currentRef.current &&
+        (code === 0 || code === 408 || code === 429 || code >= 500)
+      ) {
+        // Freeze only the displayed verse. Pending and queued moves belong to
+        // the previous authorization window, even after a successful retry.
+        access.current = "reconnecting";
+        navigationEpoch.current++;
+        navigationQueue.current = Promise.resolve();
+        setStatus("reconnecting");
+      } else {
+        failClosed();
+        return;
+      }
+      scheduleCheck();
     }
-    const timer = window.setInterval(() => void verifySession(), 30_000);
     function verifyWhenVisible() {
       if (document.visibilityState === "visible") void verifySession();
     }
+    scheduleCheck();
+    window.addEventListener("online", verifySession);
     document.addEventListener("visibilitychange", verifyWhenVisible);
     return () => {
-      window.clearInterval(timer);
+      active = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", verifySession);
       document.removeEventListener("visibilitychange", verifyWhenVisible);
     };
   }, [failClosed]);
 
   const navigate = useCallback(
     (direction: AudienceDirection) => {
+      const epoch = navigationEpoch.current;
+      const canApply = () =>
+        access.current === "active" && epoch === navigationEpoch.current;
       navigationQueue.current = navigationQueue.current.then(async () => {
         const item = currentRef.current;
-        if (!item || !authorizedRef.current) return;
+        if (!item || !canApply()) return;
         try {
           const query = new URLSearchParams({
             book: item.location.book,
@@ -117,13 +166,12 @@ export function useAudienceData(selection: ScriptureSearch) {
             edge: ScriptureNavigationEdge | null;
             item: ScriptureSearchItem | null;
           }>(response, "navigation unavailable");
-          if (!result.item || !authorizedRef.current) return;
+          if (!result.item || !canApply()) return;
           currentRef.current = result.item;
           setCurrent(result.item);
           setMessage("");
         } catch {
-          if (authorizedRef.current)
-            setMessage("前後の御言葉へ移動できませんでした。");
+          if (canApply()) setMessage("前後の御言葉へ移動できませんでした。");
         }
       });
     },
@@ -133,7 +181,7 @@ export function useAudienceData(selection: ScriptureSearch) {
   return {
     current,
     failClosed,
-    isAuthorized: useCallback(() => authorizedRef.current, []),
+    isAuthorized: useCallback(() => access.current === "active", []),
     message,
     navigate,
     status,

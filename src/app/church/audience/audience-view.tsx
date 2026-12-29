@@ -39,7 +39,7 @@ export function AudienceView({
   if (status === "loading")
     return <main className="audience-screen audience-waiting" />;
 
-  if (status !== "ready" || !current)
+  if (status === "error" || !current)
     return (
       <main className="audience-screen audience-waiting">
         <p role={status === "error" ? "alert" : "status"}>{message}</p>
